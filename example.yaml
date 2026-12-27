@@ -1,0 +1,27 @@
+orgs: [example-org]
+visibility: private
+days: 7
+checks:
+  manual-only-tests:
+    rule: Mobile app tests start only by hand
+    repos: "*-ios"
+  no-automatic-macos:
+    rule: https://docs.example.com/ci#macos
+  scheduled-only:
+    rule: The code size graph is drawn on a schedule, never on push
+    match: loc-graph
+  no-scheduled-tests:
+    rule: The test suite runs on code events, not on a timer
+  cancel-stale-tests:
+    rule: A newer push cancels the tests of the older one
+    except:
+      example-org/server/deploy.yml: a deploy cancelled half way leaves the server between versions
+  tests-skip-docs:
+    rule: A push that changes only Markdown starts no tests
+  gradle-cache-disabled:
+    rule: Gradle is cached by actions/cache alone
+  gradle-no-daemon:
+    rule: A job that saves the Gradle cache runs without the daemon
+  gradle-minor-patch-group:
+    rule: Gradle minor and patch updates come as one Dependabot pull request
+    repos: "*-android"
