@@ -119,6 +119,26 @@ def saves_cache(steps: list[dict]) -> bool:
     return any(re.match(r"actions/cache(/save)?@", str(step.get("uses", ""))) for step in steps)
 
 
+GRADLE_CACHES = re.compile(r"\.gradle[/\\]caches|GRADLE_USER_HOME\s*\}*[/\\]caches")
+
+
+def gradle_cache_key(step: dict) -> list[str]:
+    if not re.match(r"actions/cache(/restore)?@", str(step.get("uses", ""))):
+        return []
+    settings = step.get("with") or {}
+    if not GRADLE_CACHES.search(str(settings.get("path", ""))):
+        return []
+    wrong = []
+    key = str(settings.get("key") or "").strip()
+    if not key:
+        wrong.append("Gradle cache without a key")
+    elif not re.search(r"\$\{\{\s*github\.sha\s*\}\}$", key):
+        wrong.append(f"Gradle cache key {key} does not end in the commit")
+    if not str(settings.get("restore-keys") or "").strip():
+        wrong.append("Gradle cache without restore-keys")
+    return wrong
+
+
 def code_events(on: dict) -> set[str]:
     events = set()
     for event in CODE_EVENTS & on.keys():
@@ -188,6 +208,9 @@ def check_workflow(
                 find("gradle-cache-disabled", f"{uses} caches by itself")
             if "setup-java" in uses and settings.get("cache") == "gradle":
                 find("gradle-cache-disabled", "setup-java with cache: gradle")
+        for step in job.steps if active("gradle-cache-key") else []:
+            for wrong in gradle_cache_key(step):
+                find("gradle-cache-key", wrong)
         if active("gradle-no-daemon") and uses_gradle(job.steps) and saves_cache(job.steps):
             missing = [flag for flag in (DAEMON_OFF, IN_PROCESS) if flag not in job.env]
             if missing:

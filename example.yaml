@@ -20,6 +20,8 @@ checks:
     rule: A push that changes only Markdown starts no tests
   gradle-cache-disabled:
     rule: Gradle is cached by actions/cache alone
+  gradle-cache-key:
+    rule: The Gradle cache is keyed by the commit and restored by prefix
   gradle-no-daemon:
     rule: A job that saves the Gradle cache runs without the daemon
   gradle-minor-patch-group:

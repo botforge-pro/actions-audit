@@ -87,6 +87,7 @@ actions-audit --config ci.yaml --repo example-org/server --days 3
 | `cancel-stale-tests` | tests on code events without `concurrency` `cancel-in-progress: true` |
 | `tests-skip-docs` | tests on code events with neither a `paths-ignore` for Markdown nor a narrowing `paths` |
 | `gradle-cache-disabled` | Gradle actions or `setup-java` caching by themselves |
+| `gradle-cache-key` | a Gradle cache restored by a key that does not end in `${{ github.sha }}`, or without `restore-keys` |
 | `gradle-no-daemon` | a job saving a Gradle cache without the daemon and in-process Kotlin turned off |
 | `gradle-minor-patch-group` | Dependabot Gradle updates without one group of minor and patch updates |
 

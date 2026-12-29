@@ -12,6 +12,7 @@ CHECKS = (
     "cancel-stale-tests",
     "tests-skip-docs",
     "gradle-cache-disabled",
+    "gradle-cache-key",
     "gradle-no-daemon",
     "gradle-minor-patch-group",
 )

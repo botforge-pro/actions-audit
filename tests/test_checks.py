@@ -16,6 +16,7 @@ CONFIG = parse(
             },
             "tests-skip-docs": {"rule": "tests-skip-docs"},
             "gradle-cache-disabled": {"rule": "gradle-cache-disabled"},
+            "gradle-cache-key": {"rule": "gradle-cache-key"},
             "gradle-no-daemon": {"rule": "gradle-no-daemon"},
             "gradle-minor-patch-group": {"rule": "gradle-minor-patch-group", "repos": "*-android"},
         }
@@ -69,8 +70,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-disabled: "true"
+      - id: gradle-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*') }}-${{ github.sha }}
+          restore-keys: |
+            gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*') }}-
+            gradle-${{ runner.os }}-
       - run: ./gradlew check
       - uses: actions/cache/save@v6
+        with:
+          path: ~/.gradle/caches
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 """
 
 CLEAN = """
@@ -218,6 +232,59 @@ class CheckWorkflowTest(unittest.TestCase):
 
     def test_gradle_done_right_is_clean(self):
         self.assertEqual(rules("org/app-android", GRADLE_DONE_RIGHT), [])
+
+    def test_a_gradle_cache_keyed_by_the_day_is_named(self):
+        daily = GRADLE_DONE_RIGHT.replace("-${{ github.sha }}", "-${{ steps.today.outputs.date }}")
+        self.assertEqual(
+            whats("org/app-android", daily),
+            [
+                "Gradle cache key gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*') }}"
+                "-${{ steps.today.outputs.date }} does not end in the commit"
+            ],
+        )
+
+    def test_a_gradle_cache_without_restore_keys_is_named(self):
+        exact = GRADLE_DONE_RIGHT.replace("          restore-keys: |\n", "").replace(
+            "            gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*') }}-\n"
+            "            gradle-${{ runner.os }}-\n",
+            "",
+        )
+        self.assertEqual(whats("org/app-android", exact), ["Gradle cache without restore-keys"])
+
+    def test_a_gradle_user_home_cache_counts(self):
+        home = GRADLE_DONE_RIGHT.replace(
+            "            ~/.gradle/caches\n", "            ${{ env.GRADLE_USER_HOME }}/caches\n"
+        )
+        daily = home.replace("-${{ github.sha }}", "-${{ steps.today.outputs.date }}")
+        self.assertEqual(rules("org/app-android", home), [])
+        self.assertEqual(rules("org/app-android", daily), ["gradle-cache-key"])
+
+    def test_a_gradle_cache_without_key_or_restore_keys_names_both(self):
+        bare = (
+            GRADLE_DONE_RIGHT.replace(
+                "          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*') }}-${{ github.sha }}\n", ""
+            )
+            .replace("          restore-keys: |\n", "")
+            .replace(
+                "            gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*') }}-\n"
+                "            gradle-${{ runner.os }}-\n",
+                "",
+            )
+        )
+        self.assertEqual(
+            sorted(whats("org/app-android", bare)),
+            ["Gradle cache without a key", "Gradle cache without restore-keys"],
+        )
+
+    def test_a_cache_of_something_else_may_be_keyed_by_the_day(self):
+        answers = GRADLE_DONE_RIGHT.replace(
+            "      - run: ./gradlew check\n",
+            (
+                "      - uses: actions/cache@v6\n        with:\n          path: build/answers\n"
+                "          key: answers-${{ steps.today.outputs.date }}\n      - run: ./gradlew check\n"
+            ),
+        )
+        self.assertEqual(rules("org/app-android", answers), [])
 
     def test_daemon_matters_only_where_the_cache_is_saved(self):
         reading = GRADLE_DONE_RIGHT.replace("      - uses: actions/cache/save@v6\n", "").replace(
