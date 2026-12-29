@@ -13,6 +13,7 @@ CHECKS = (
     "tests-skip-docs",
     "gradle-cache-disabled",
     "gradle-cache-key",
+    "gradle-cache-cleanup",
     "gradle-no-daemon",
     "gradle-minor-patch-group",
 )

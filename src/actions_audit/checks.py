@@ -1,5 +1,6 @@
 import json
 import re
+import shlex
 from dataclasses import dataclass
 
 import yaml
@@ -139,6 +140,82 @@ def gradle_cache_key(step: dict) -> list[str]:
     return wrong
 
 
+GRADLE_HOME = r"(?:(?:~|\$HOME|\$\{HOME\}|/home/[^/\s]+|/root)/\.gradle|\$\{?GRADLE_USER_HOME\}?)"
+INIT_SCRIPT_PLACE = rf"['\"]?{GRADLE_HOME}/(?:init\.d(?:/[\w.-]*)?|init\.gradle(?:\.kts)?)/?['\"]?"
+INIT_SCRIPT_COPY = re.compile(
+    rf"\b(?:cp|mv|ln|install)\b.*\s(?:{INIT_SCRIPT_PLACE}|\S*init\.d/?\s+['\"]?{GRADLE_HOME}/?['\"]?)(?=\s*(?:$|[;&|#<>]|\d>))"
+    rf"|(?:>|\btee\b.*\s)\s*{INIT_SCRIPT_PLACE}"
+)
+COMMAND_SEPARATOR = re.compile(r"[;&|(]|\b(?:then|do|else)\b")
+GRADLE_PROGRAM = re.compile(r"(?:\S*/)?gradlew?(?:\.bat)?")
+INFORMATION_ONLY = {"--version", "-v", "--stop", "--status", "--help", "-h"}
+WRAPPERS = {"sudo", "env", "time", "nice", "nohup", "exec", "bash", "sh", "xvfb-run", "timeout"}
+
+
+def words_of(command: str) -> list[str]:
+    try:
+        return shlex.split(command)
+    except ValueError:
+        return command.split()
+
+
+def gradle_arguments(command: str) -> list[str] | None:
+    words = [word for word in words_of(command) if not re.fullmatch(r"\w+=.*", word)]
+    if not words:
+        return None
+    after_option = False
+    for at, word in enumerate(words):
+        if GRADLE_PROGRAM.fullmatch(word):
+            arguments = words[at + 1 :]
+            return None if arguments and set(arguments) <= INFORMATION_ONLY else arguments
+        if word in WRAPPERS or (at and (word.startswith("-") or re.fullmatch(r"\d+[smhd]?", word))):
+            after_option = word.startswith("-")
+            continue
+        if not (at and after_option):
+            return None
+        after_option = False
+    return None
+
+
+def starts_gradle(line: str) -> tuple[int, list[str]] | None:
+    start = 0
+    for separator in [*COMMAND_SEPARATOR.finditer(line), None]:
+        end = separator.start() if separator else len(line)
+        arguments = gradle_arguments(line[start:end])
+        if arguments is not None:
+            return start, arguments
+        start = separator.end() if separator else end
+    return None
+
+
+def passes_init_script(arguments: list[str]) -> bool:
+    return any(re.match(r"(?:--init-script|-I)(?:=|$)|-I\S", argument) for argument in arguments)
+
+
+def saves_gradle_cache(steps: list[dict]) -> bool:
+    for step in steps:
+        settings = step.get("with") or {}
+        if not re.match(r"actions/cache(/save)?@", str(step.get("uses", ""))):
+            continue
+        if str(settings.get("lookup-only")).lower() == "true":
+            continue
+        if GRADLE_CACHES.search(str(settings.get("path", ""))):
+            return True
+    return False
+
+
+def cleans_gradle_cache(steps: list[dict]) -> bool:
+    for step in steps:
+        for line in runs_steps(step).splitlines():
+            copy = INIT_SCRIPT_COPY.search(line)
+            gradle = starts_gradle(line)
+            if gradle is not None and not (copy and copy.start() < gradle[0]):
+                return passes_init_script(gradle[1])
+            if copy:
+                return True
+    return False
+
+
 def code_events(on: dict) -> set[str]:
     events = set()
     for event in CODE_EVENTS & on.keys():
@@ -211,6 +288,11 @@ def check_workflow(
         for step in job.steps if active("gradle-cache-key") else []:
             for wrong in gradle_cache_key(step):
                 find("gradle-cache-key", wrong)
+        if active("gradle-cache-cleanup") and saves_gradle_cache(job.steps) and not cleans_gradle_cache(job.steps):
+            find(
+                "gradle-cache-cleanup",
+                "job saving the Gradle cache without an init script before its first Gradle step",
+            )
         if active("gradle-no-daemon") and uses_gradle(job.steps) and saves_cache(job.steps):
             missing = [flag for flag in (DAEMON_OFF, IN_PROCESS) if flag not in job.env]
             if missing:

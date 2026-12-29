@@ -17,6 +17,7 @@ CONFIG = parse(
             "tests-skip-docs": {"rule": "tests-skip-docs"},
             "gradle-cache-disabled": {"rule": "gradle-cache-disabled"},
             "gradle-cache-key": {"rule": "gradle-cache-key"},
+            "gradle-cache-cleanup": {"rule": "gradle-cache-cleanup"},
             "gradle-no-daemon": {"rule": "gradle-no-daemon"},
             "gradle-minor-patch-group": {"rule": "gradle-minor-patch-group", "repos": "*-android"},
         }
@@ -80,6 +81,7 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*') }}-
             gradle-${{ runner.os }}-
+      - run: cp .github/gradle/cache-cleanup.init.gradle.kts ~/.gradle/init.d/
       - run: ./gradlew check
       - uses: actions/cache/save@v6
         with:
@@ -275,6 +277,133 @@ class CheckWorkflowTest(unittest.TestCase):
             sorted(whats("org/app-android", bare)),
             ["Gradle cache without a key", "Gradle cache without restore-keys"],
         )
+
+    def test_a_saved_gradle_cache_without_cleanup_is_named(self):
+        uncleaned = GRADLE_DONE_RIGHT.replace(
+            "      - run: cp .github/gradle/cache-cleanup.init.gradle.kts ~/.gradle/init.d/\n", ""
+        )
+        self.assertEqual(
+            whats("org/app-android", uncleaned),
+            ["job saving the Gradle cache without an init script before its first Gradle step"],
+        )
+
+    def test_an_init_script_on_the_command_line_cleans(self):
+        argued = GRADLE_DONE_RIGHT.replace(
+            "      - run: cp .github/gradle/cache-cleanup.init.gradle.kts ~/.gradle/init.d/\n", ""
+        ).replace("./gradlew check", "./gradlew --init-script .github/gradle/cleanup.gradle.kts check")
+        self.assertEqual(rules("org/app-android", argued), [])
+
+    def test_an_init_script_copied_after_the_build_does_not_count(self):
+        copy = "      - run: cp .github/gradle/cache-cleanup.init.gradle.kts ~/.gradle/init.d/\n"
+        build = "      - run: ./gradlew check\n"
+        late = GRADLE_DONE_RIGHT.replace(copy + build, build + copy)
+        self.assertEqual(rules("org/app-android", late), ["gradle-cache-cleanup"])
+
+    def test_other_tools_init_d_and_dash_i_do_not_count(self):
+        for other in (
+            "sudo /etc/init.d/xvfb start",
+            "curl -I https://example.org",
+            "mkdir -p ~/.gradle/init.d",
+            "cp x .gradle/init.d/",
+            "cp ~/.gradle/init.d/a.gradle /tmp",
+            "cat gradle.properties | grep -I x",
+            "curl -I https://example.org && ./gradlew check",
+            "./gradlew check && cp x ~/.gradle/init.d/",
+            "|\n          ./gradlew check\n          cp x ~/.gradle/init.d/",
+        ):
+            unrelated = GRADLE_DONE_RIGHT.replace(
+                "cp .github/gradle/cache-cleanup.init.gradle.kts ~/.gradle/init.d/", other
+            )
+            self.assertEqual(rules("org/app-android", unrelated), ["gradle-cache-cleanup"], other)
+
+    def test_steps_that_only_name_gradle_come_before_the_copy(self):
+        for before in (
+            "chmod +x gradlew",
+            "mkdir -p ~/.gradle/init.d",
+            "echo org.gradle.caching=true >> gradle.properties",
+            "sudo apt-get install -y gradle",
+            "export PATH=$PATH:/opt/gradle",
+            "which gradle",
+            "cd gradle && ls",
+            "find . -name gradle",
+            "./gradlew --version",
+        ):
+            copy = "      - run: cp .github/gradle/cache-cleanup.init.gradle.kts ~/.gradle/init.d/\n"
+            prepared = GRADLE_DONE_RIGHT.replace(copy, f"      - run: {before}\n" + copy)
+            self.assertEqual(rules("org/app-android", prepared), [], before)
+
+    def test_a_copy_followed_by_more_on_its_line_counts(self):
+        for copied in (
+            "cp x ~/.gradle/init.d/ && ./gradlew check",
+            "cp x ~/.gradle/init.d/; ./gradlew check",
+            "cp x ~/.gradle/init.d/ || true",
+            "cp x ~/.gradle/init.d/ 2>/dev/null",
+            "cp x /home/runner/.gradle/init.d/",
+            "cp -r .github/gradle/init.d ~/.gradle/",
+            "mv x ~/.gradle/init.d/",
+        ):
+            copying = GRADLE_DONE_RIGHT.replace(
+                "cp .github/gradle/cache-cleanup.init.gradle.kts ~/.gradle/init.d/", copied
+            )
+            self.assertEqual(rules("org/app-android", copying), [], copied)
+
+    def test_gradle_started_through_a_wrapper_is_gradle(self):
+        for started in (
+            "xvfb-run -a -s '-screen 0 1x1x24' ./gradlew check",
+            "bash ./gradlew check",
+            "timeout -k 5 60m ./gradlew check",
+            "env JAVA_HOME=/opt/jdk ./gradlew check",
+            "sudo -u runner ./gradlew check",
+            "sudo env PATH=$PATH ./gradlew check",
+            "time bash ./gradlew check",
+            "./gradlew",
+            "./gradlew -q",
+        ):
+            copy = "      - run: cp .github/gradle/cache-cleanup.init.gradle.kts ~/.gradle/init.d/\n"
+            build = "      - run: ./gradlew check\n"
+            late = GRADLE_DONE_RIGHT.replace(
+                copy + build, f"      - run: {started}\n      - run: cp x ~/.gradle/init.d/\n"
+            )
+            self.assertEqual(rules("org/app-android", late), ["gradle-cache-cleanup"], started)
+            argued = late.replace("      - run: cp x ~/.gradle/init.d/\n", "").replace(
+                started, started + " -I x.gradle"
+            )
+            self.assertEqual(rules("org/app-android", argued), [], started)
+
+    def test_a_script_written_into_init_d_counts(self):
+        for written in (
+            "tee ~/.gradle/init.d/cleanup.gradle < .github/cleanup.gradle",
+            'cat .github/cleanup.gradle > "$GRADLE_USER_HOME/init.d/cleanup.gradle"',
+        ):
+            writing = GRADLE_DONE_RIGHT.replace(
+                "cp .github/gradle/cache-cleanup.init.gradle.kts ~/.gradle/init.d/", written
+            )
+            self.assertEqual(rules("org/app-android", writing), [], written)
+
+    def test_a_cache_action_that_saves_in_its_post_step_counts(self):
+        posting = GRADLE_DONE_RIGHT.replace(
+            "      - run: cp .github/gradle/cache-cleanup.init.gradle.kts ~/.gradle/init.d/\n", ""
+        ).replace("actions/cache/restore@v6", "actions/cache@v6")
+        self.assertIn("gradle-cache-cleanup", rules("org/app-android", posting))
+        looking = posting.replace(
+            "          restore-keys: |\n", "          lookup-only: true\n          restore-keys: |\n"
+        )
+        looking = looking.replace(
+            "      - uses: actions/cache/save@v6\n        with:\n          path: ~/.gradle/caches\n"
+            "          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}\n",
+            "",
+        )
+        self.assertEqual(rules("org/app-android", looking), [])
+
+    def test_a_job_that_only_reads_the_gradle_cache_needs_no_cleanup(self):
+        reading = GRADLE_DONE_RIGHT.replace(
+            "      - run: cp .github/gradle/cache-cleanup.init.gradle.kts ~/.gradle/init.d/\n", ""
+        ).replace(
+            "      - uses: actions/cache/save@v6\n        with:\n          path: ~/.gradle/caches\n"
+            "          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}\n",
+            "",
+        )
+        self.assertEqual(rules("org/app-android", reading), [])
 
     def test_a_cache_of_something_else_may_be_keyed_by_the_day(self):
         answers = GRADLE_DONE_RIGHT.replace(

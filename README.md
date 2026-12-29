@@ -88,6 +88,7 @@ actions-audit --config ci.yaml --repo example-org/server --days 3
 | `tests-skip-docs` | tests on code events with neither a `paths-ignore` for Markdown nor a narrowing `paths` |
 | `gradle-cache-disabled` | Gradle actions or `setup-java` caching by themselves |
 | `gradle-cache-key` | a Gradle cache restored by a key that does not end in `${{ github.sha }}`, or without `restore-keys` |
+| `gradle-cache-cleanup` | a job saving a Gradle cache without an init script copied, moved, linked or written into `init.d` or `init.gradle(.kts)` under `~/.gradle`, `$HOME/.gradle`, `/home/<user>/.gradle`, `/root/.gradle` or `$GRADLE_USER_HOME`, or an `init.d` directory copied there, or passed to `gradle` or `gradlew` with `--init-script` or `-I`, before Gradle starts; any init script counts; Gradle starts with a command that is `gradle` or `gradlew`, by path or not, or one of them (or a `.bat`) behind any chain of `sudo`, `env`, `time`, `nice`, `nohup`, `exec`, `bash`, `sh`, `xvfb-run` and `timeout`, and asks for more than `--version`, `--stop`, `--status` or `--help` (or `-v`, `-h`); only `run` steps are read; `lookup-only` caches are left alone |
 | `gradle-no-daemon` | a job saving a Gradle cache without the daemon and in-process Kotlin turned off |
 | `gradle-minor-patch-group` | Dependabot Gradle updates without one group of minor and patch updates |
 

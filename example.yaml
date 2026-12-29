@@ -22,6 +22,8 @@ checks:
     rule: Gradle is cached by actions/cache alone
   gradle-cache-key:
     rule: The Gradle cache is keyed by the commit and restored by prefix
+  gradle-cache-cleanup:
+    rule: A job that saves the Gradle cache puts an init script in place before Gradle starts
   gradle-no-daemon:
     rule: A job that saves the Gradle cache runs without the daemon
   gradle-minor-patch-group:

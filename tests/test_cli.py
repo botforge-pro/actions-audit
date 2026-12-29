@@ -37,7 +37,7 @@ class MainTest(unittest.TestCase):
     def test_the_example_configuration_is_valid(self):
         with unittest.mock.patch("builtins.print") as printed:
             cli.main(["--config", str(EXAMPLE), "--check-config"])
-        self.assertIn("10 checks", printed.call_args.args[0])
+        self.assertIn("11 checks", printed.call_args.args[0])
 
     def test_named_repos_are_audited_without_listing_organisations(self):
         empty = ([], {}, 0)
