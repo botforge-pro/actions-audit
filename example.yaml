@@ -29,3 +29,6 @@ checks:
   gradle-minor-patch-group:
     rule: Gradle minor and patch updates come as one Dependabot pull request
     repos: "*-android"
+  stale-dependabot:
+    rule: A Dependabot pull request is read and merged as it comes
+    days: 2

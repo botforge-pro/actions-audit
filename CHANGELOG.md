@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.0] - 2026-12-31
+
+### Added
+
+- `stale-dependabot` names a Dependabot pull request that has been open for `days` whole days or
+  more, 2 unless the check sets `days`. Its findings stand under `pull requests` in the workflow
+  column, which is also the file an `except` names. Where the check runs, it costs one request
+  per hundred open pull requests of the repository.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added

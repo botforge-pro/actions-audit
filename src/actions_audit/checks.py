@@ -2,6 +2,7 @@ import json
 import re
 import shlex
 from dataclasses import dataclass
+from datetime import datetime
 
 import yaml
 
@@ -320,4 +321,23 @@ def check_dependabot(repo: str, file: str, text: str | None, config: Config) -> 
         if not any({"minor", "patch"} <= kinds and "major" not in kinds for kinds in groups):
             what = "Gradle updates without one group of minor and patch updates only"
             findings.append(Finding(repo, file, check.name, check.rule, what))
+    return findings
+
+
+DEPENDABOT = "dependabot[bot]"
+PULL_REQUESTS = "pull requests"
+
+
+def check_pull_requests(repo: str, requests: list[dict], now: datetime, config: Config) -> list[Finding]:
+    check = config.active("stale-dependabot", repo, PULL_REQUESTS)
+    if check is None:
+        return []
+    findings = []
+    for request in requests:
+        if (request.get("user") or {}).get("login") != DEPENDABOT:
+            continue
+        days = (now - datetime.fromisoformat(request["created_at"])).days
+        if days >= check.days:
+            what = f"Dependabot's #{request['number']} open for {days} days: {request['title']}"
+            findings.append(Finding(repo, PULL_REQUESTS, check.name, check.rule, what))
     return findings

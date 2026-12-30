@@ -4,7 +4,7 @@ from pathlib import Path
 
 from actions_audit import cli
 from actions_audit.checks import Finding
-from actions_audit.config import DEFAULT_WEIGHTS
+from actions_audit.config import CHECKS, DEFAULT_WEIGHTS
 
 WEIGHTS = DEFAULT_WEIGHTS
 EXAMPLE = Path(__file__).resolve().parent.parent / "example.yaml"
@@ -37,7 +37,7 @@ class MainTest(unittest.TestCase):
     def test_the_example_configuration_is_valid(self):
         with unittest.mock.patch("builtins.print") as printed:
             cli.main(["--config", str(EXAMPLE), "--check-config"])
-        self.assertIn("11 checks", printed.call_args.args[0])
+        self.assertIn(f"{len(CHECKS)} checks", printed.call_args.args[0])
 
     def test_named_repos_are_audited_without_listing_organisations(self):
         empty = ([], {}, 0)

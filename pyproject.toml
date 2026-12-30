@@ -1,6 +1,6 @@
 [project]
 name = "actions-audit"
-version = "0.3.0"
+version = "0.4.0"
 description = "Check GitHub Actions workflows across organisations against your rules and count the minutes they spent"
 readme = "README.md"
 requires-python = ">=3.11"

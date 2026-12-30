@@ -68,8 +68,8 @@ every check.
 | `free-paths` | run paths that cost nothing | `dynamic/dependabot/` |
 
 Each check also takes `repos`, glob patterns matched against `owner/repo` in any case, and
-`except`, which maps `owner/repo/file` (the workflow's file name) to the reason that file is exempt from
-the check.
+`except`, which maps `owner/repo/file` (the workflow's file name, or `pull requests` for `stale-dependabot`) to the
+reason that file is exempt from the check. `stale-dependabot` also takes `days`.
 
 ```
 actions-audit --config ci.yaml --check-config   # validate only, no requests
@@ -91,6 +91,7 @@ actions-audit --config ci.yaml --repo example-org/server --days 3
 | `gradle-cache-cleanup` | a job saving a Gradle cache without an init script copied, moved, linked or written into `init.d` or `init.gradle(.kts)` under `~/.gradle`, `$HOME/.gradle`, `/home/<user>/.gradle`, `/root/.gradle` or `$GRADLE_USER_HOME`, or an `init.d` directory copied there, or passed to `gradle` or `gradlew` with `--init-script` or `-I`, before Gradle starts; any init script counts; Gradle starts with a command that is `gradle` or `gradlew`, by path or not, or one of them (or a `.bat`) behind any chain of `sudo`, `env`, `time`, `nice`, `nohup`, `exec`, `bash`, `sh`, `xvfb-run` and `timeout`, and asks for more than `--version`, `--stop`, `--status` or `--help` (or `-v`, `-h`); only `run` steps are read; `lookup-only` caches are left alone |
 | `gradle-no-daemon` | a job saving a Gradle cache without the daemon and in-process Kotlin turned off |
 | `gradle-minor-patch-group` | Dependabot Gradle updates without one group of minor and patch updates |
+| `stale-dependabot` | a Dependabot pull request open for `days` whole days or more, by default 2; the archived repositories of `orgs` are left out, as for every check |
 
 A test is a recognised test command in a `run` step or a Gradle `arguments`. Called workflows in
 the same repository are followed, and the caller's `concurrency` counts for them.

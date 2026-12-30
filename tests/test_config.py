@@ -26,6 +26,12 @@ class ParseTest(unittest.TestCase):
         self.refused({"checks": {"tests-skip-docs": {"rule": "r", "repo": "*"}}}, "unknown repo")
         self.refused({"org": ["x"]}, "unknown org")
 
+    def test_days_belong_to_the_stale_dependabot_check_only(self):
+        self.refused({"checks": {"tests-skip-docs": {"rule": "r", "days": 2}}}, "days belongs only to stale-dependabot")
+        self.refused({"checks": {"stale-dependabot": {"rule": "r", "days": 0}}}, "at least 1")
+        self.refused({"checks": {"stale-dependabot": {"rule": "r", "days": True}}}, "at least 1")
+        self.assertEqual(parse({"checks": {"stale-dependabot": {"rule": "r"}}}).checks["stale-dependabot"].days, 2)
+
     def test_every_check_names_its_rule(self):
         self.refused({"checks": {"tests-skip-docs": {"repos": "*"}}}, "rule names the rule")
 

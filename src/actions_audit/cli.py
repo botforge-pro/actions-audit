@@ -6,7 +6,14 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from actions_audit import github
-from actions_audit.checks import Finding, check_dependabot, check_workflow, parse_workflows
+from actions_audit.checks import (
+    PULL_REQUESTS,
+    Finding,
+    check_dependabot,
+    check_pull_requests,
+    check_workflow,
+    parse_workflows,
+)
 from actions_audit.config import Config, ConfigError, load
 
 REQUESTS_PER_REPO = 20
@@ -41,6 +48,8 @@ def audit_repo(repo: str, since: datetime, until: datetime, config: Config) -> t
         if config.active("gradle-minor-patch-group", repo, "dependabot.yml"):
             text = next(filter(None, (github.repo_file(repo, path) for path in DEPENDABOT_FILES)), None)
             findings.extend(check_dependabot(repo, "dependabot.yml", text, config))
+        if config.active("stale-dependabot", repo, PULL_REQUESTS):
+            findings.extend(check_pull_requests(repo, github.open_pull_requests(repo), until, config))
     return findings, usage, sum(running for _, running in spent)
 
 

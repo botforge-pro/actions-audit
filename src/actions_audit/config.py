@@ -16,10 +16,13 @@ CHECKS = (
     "gradle-cache-cleanup",
     "gradle-no-daemon",
     "gradle-minor-patch-group",
+    "stale-dependabot",
 )
 NEEDS_MATCH = {"scheduled-only"}
+TAKES_DAYS = {"stale-dependabot"}
+DEFAULT_STALE_DAYS = 2
 TOP_KEYS = {"orgs", "repos", "visibility", "days", "runner-weights", "free-paths", "checks"}
-CHECK_KEYS = {"rule", "repos", "except", "match"}
+CHECK_KEYS = {"rule", "repos", "except", "match", "days"}
 VISIBILITIES = ("private", "public", "all")
 DEFAULT_WEIGHTS = {"macos": 10, "windows": 2}
 DEFAULT_FREE_PATHS = ("dynamic/dependabot/",)
@@ -36,6 +39,7 @@ class Check:
     repos: tuple[str, ...] = ("*",)
     exceptions: dict[str, str] = field(default_factory=dict)
     match: str = ""
+    days: int = DEFAULT_STALE_DAYS
 
     def applies(self, repo: str) -> bool:
         return any(fnmatchcase(repo.lower(), pattern.lower()) for pattern in self.repos)
@@ -97,8 +101,13 @@ def parse_check(name: str, settings: object) -> Check:
         raise ConfigError(f"checks.{name}.match names the workflow file or action it covers")
     if name not in NEEDS_MATCH and "match" in settings:
         raise ConfigError(f"checks.{name}: match belongs only to {', '.join(sorted(NEEDS_MATCH))}")
+    if name not in TAKES_DAYS and "days" in settings:
+        raise ConfigError(f"checks.{name}: days belongs only to {', '.join(sorted(TAKES_DAYS))}")
+    days = settings.get("days", DEFAULT_STALE_DAYS)
+    if isinstance(days, bool) or not isinstance(days, int) or days < 1:
+        raise ConfigError(f"checks.{name}.days is a whole number of days, at least 1")
     repos = names(settings.get("repos", "*"), f"checks.{name}.repos", required=True)
-    return Check(name, rule.strip(), repos, dict(exceptions), match)
+    return Check(name, rule.strip(), repos, dict(exceptions), match, days)
 
 
 def parse(data: object) -> Config:

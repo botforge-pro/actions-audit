@@ -83,6 +83,10 @@ def workflow_files(repo: str) -> dict[str, str]:
     return files
 
 
+def open_pull_requests(repo: str) -> list[dict]:
+    return [request for page in gh_json(f"repos/{repo}/pulls?state=open&per_page=100") for request in page]
+
+
 def billed_minutes(job: dict, weights: dict[str, int]) -> int | None:
     labels = [label.lower() for label in job.get("labels") or []]
     if job.get("status") != "completed":

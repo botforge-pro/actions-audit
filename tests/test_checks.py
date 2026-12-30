@@ -1,4 +1,5 @@
 import unittest
+from datetime import UTC, datetime
 
 from actions_audit import checks
 from actions_audit.config import parse
@@ -20,6 +21,7 @@ CONFIG = parse(
             "gradle-cache-cleanup": {"rule": "gradle-cache-cleanup"},
             "gradle-no-daemon": {"rule": "gradle-no-daemon"},
             "gradle-minor-patch-group": {"rule": "gradle-minor-patch-group", "repos": "*-android"},
+            "stale-dependabot": {"rule": "stale-dependabot"},
         }
     }
 )
@@ -518,6 +520,35 @@ class DependabotTest(unittest.TestCase):
     def test_a_library_keeps_separate_requests(self):
         ungrouped = self.GROUPED.replace("    groups:\n      small:\n        update-types: [minor, patch]\n", "")
         self.assertEqual(dependabot("org/lib-kotlin", ungrouped), [])
+
+
+NOW = datetime(2026, 12, 31, 0, 0, tzinfo=UTC)
+
+
+def request(number, created, login="dependabot[bot]"):
+    return {"number": number, "title": f"Bump {number}", "created_at": created, "user": {"login": login}}
+
+
+class StaleDependabotTest(unittest.TestCase):
+    def stale(self, requests, config=CONFIG):
+        return checks.check_pull_requests("org/x", requests, NOW, config)
+
+    def test_a_request_open_two_days_is_reported(self):
+        found = self.stale([request(5, "2026-12-28T23:00:00Z")])
+        self.assertEqual(
+            [(f.check, f.what) for f in found], [("stale-dependabot", "Dependabot's #5 open for 2 days: Bump 5")]
+        )
+
+    def test_a_younger_request_is_not(self):
+        self.assertEqual(self.stale([request(6, "2026-12-29T00:00:01Z")]), [])
+
+    def test_a_person_s_request_is_not(self):
+        self.assertEqual(self.stale([request(7, "2026-01-01T00:00:00Z", login="someone")]), [])
+
+    def test_days_moves_the_limit(self):
+        weekly = parse({"checks": {"stale-dependabot": {"rule": "r", "days": 7}}})
+        self.assertEqual(self.stale([request(8, "2026-12-26T00:00:00Z")], weekly), [])
+        self.assertEqual(len(self.stale([request(8, "2026-12-24T00:00:00Z")], weekly)), 1)
 
 
 class ConfiguredChecksTest(unittest.TestCase):
